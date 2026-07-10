@@ -61,12 +61,14 @@ namespace RefreshRateExample
     {
         private readonly List<BounceActor> _actors = new List<BounceActor>();
         private readonly FastLoop _fastLoop;
+        private TextBox _textBox;
+        private readonly Queue<double> _frameTimes = new Queue<double>();
 
         private static readonly Random _rng = new Random();
 
         public RefreshDemoForm()
         {
-            this.Text = "Bouncing Controls Demo (~144hz)";
+            this.Text = "Bouncing Controls Demo ( Uncapped Refresh Rate )";
             this.ClientSize = new Size(900, 650);
             this.BackColor = Color.Black;
             this.FormBorderStyle = FormBorderStyle.FixedSingle;
@@ -75,7 +77,7 @@ namespace RefreshRateExample
             // --- TextBox "DVD" ---
             var textBox = new TextBox
             {
-                Text = "DVD",
+                Text = "FRAME RATE - 0 FPS",
                 Font = new Font(FontFamily.GenericSansSerif, 18f, FontStyle.Bold),
                 ForeColor = Color.LimeGreen,
                 BackColor = Color.Black,
@@ -83,7 +85,8 @@ namespace RefreshRateExample
                 ReadOnly = true,
                 TabStop = false,
             };
-            textBox.Size = TextRenderer.MeasureText(textBox.Text, textBox.Font);
+            textBox.Size = TextRenderer.MeasureText("FRAME RATE - 0000 FPS", textBox.Font);
+            _textBox = textBox;
             this.Controls.Add(textBox);
             _actors.Add(new BounceActor(textBox, 80, 60, 210f, 155f,
                 () => textBox.ForeColor = RandomColor()));
@@ -139,6 +142,16 @@ namespace RefreshRateExample
             float dt = (float)elapsedTime;
             Size bounds = ClientSize;
 
+            // Maintain a rolling 10-frame window of elapsed times
+            _frameTimes.Enqueue(elapsedTime);
+            if (_frameTimes.Count > 50)
+                _frameTimes.Dequeue();
+
+            double avgElapsed = 0;
+            foreach (var t in _frameTimes) avgElapsed += t;
+            avgElapsed /= _frameTimes.Count;
+            int fps = avgElapsed > 0 ? (int)Math.Round(1.0 / avgElapsed) : 0;
+
             foreach (var actor in _actors)
             {
                 if (!actor.Step(dt, bounds))
@@ -149,7 +162,19 @@ namespace RefreshRateExample
                 int ny = (int)actor.Y;
                 Control ctrl = actor.Control;
 
-                ctrl.BeginInvoke(new Action(() => ctrl.Location = new Point(nx, ny)));
+                if (ctrl == _textBox)
+                {
+                    string fpsText = $"FRAME RATE - {fps} FPS";
+                    ctrl.BeginInvoke(new Action(() =>
+                    {
+                        ctrl.Text = fpsText;
+                        ctrl.Location = new Point(nx, ny);
+                    }));
+                }
+                else
+                {
+                    ctrl.BeginInvoke(new Action(() => ctrl.Location = new Point(nx, ny)));
+                }
             }
         }
 
